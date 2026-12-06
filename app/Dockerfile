@@ -22,6 +22,7 @@ COPY --from=fe /fe/dist ./static
 COPY db/migrations ./migrations
 ENV MIGRATIONS_DIR=/srv/migrations STATIC_DIR=/srv/static PORT=8080
 USER app
+# PORT is the listen port; override it at run time. EXPOSE only documents the default.
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
 CMD ["./server"]
