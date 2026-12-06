@@ -30,7 +30,7 @@ header.bar nav { display: flex; gap: 14px; flex: 1; }
 header.bar nav a.on { color: var(--text); font-weight: 600; }
 main { max-width: 980px; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; min-height: calc(100vh - var(--hdr)); }
 /* Long documents: the decision stays reachable at the bottom of the viewport. */
-.decision-bar { position: sticky; bottom: 0; z-index: 3; margin-top: auto; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px 8px 0 0; box-shadow: 0 -6px 16px rgba(0, 0, 0, .12); }
+.decision-bar { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 3; margin-top: auto; margin-bottom: 12px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .28); }
 .decision-bar textarea { min-height: 0; }
 .menu { position: relative; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 160px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 5; }
