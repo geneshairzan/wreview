@@ -18,7 +18,14 @@ header.bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; 
 header.bar .brand { font-weight: 700; color: var(--text); }
 header.bar nav { display: flex; gap: 14px; flex: 1; }
 header.bar nav a.on { color: var(--text); font-weight: 600; }
-main { max-width: 980px; margin: 0 auto; padding: 16px; }
+main { max-width: 980px; margin: 0 auto; padding: 16px 16px 0; }
+/* Long documents: the decision stays reachable at the bottom of the viewport. */
+.decision-bar { position: sticky; bottom: 0; z-index: 3; margin-top: 14px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px 8px 0 0; box-shadow: 0 -6px 16px rgba(0, 0, 0, .12); }
+.decision-bar textarea { min-height: 0; }
+.menu { position: relative; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 160px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 5; }
+.menu-list a, .menu-list button { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 6px; color: var(--text); }
+.menu-list a:hover, .menu-list button:hover { background: var(--bg); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
 h1 { font-size: 20px; margin: 0 0 12px; } h2 { font-size: 16px; margin: 0 0 10px; }
 .muted { color: var(--muted); } .small { font-size: 13px; }

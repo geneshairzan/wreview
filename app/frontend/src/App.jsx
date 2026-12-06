@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { diffLines } from "diff";
@@ -100,7 +100,6 @@ function Inbox() {
             <div className="row small muted">
               <span>{d.kind === "rfc" ? rfcLabel(d.rfc_no) : d.rfc_no ? `task → ${rfcLabel(d.rfc_no)}` : "task"}</span>
               <span>r{d.current_revision}</span>
-              {d.open_comments > 0 && <span>{d.open_comments} open comment{d.open_comments > 1 ? "s" : ""}</span>}
               <span>{ago(d.updated_at)}</span>
             </div>
           </a>
@@ -128,7 +127,6 @@ function Doc({ id }) {
   const [rev, setRev] = useState(null);
   const [tab, setTab] = useState("view");
   const [reason, setReason] = useState("");
-  const [comment, setComment] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api(`/api/ui/documents/${id}`).then((d) => { setDoc(d); setRev((r) => (r && r <= d.current_revision ? r : d.current_revision)); }).catch((e) => setErr(e.message)), [id]);
@@ -141,8 +139,6 @@ function Doc({ id }) {
     try { setDoc(await fn()); setErr(""); after?.(); } catch (e) { setErr(e.message); if (e.status === 409) load(); } finally { setBusy(false); }
   };
   const decide = (decision) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => setReason(""));
-  const addComment = () => act(() => api(`/api/ui/documents/${id}/comments`, { method: "POST", body: { body: comment, revision: rev } }), () => setComment(""));
-  const resolve = (c) => act(() => api(`/api/ui/comments/${c.id}/resolve`, { method: "POST", body: { resolved: !c.resolved } }));
 
   const cur = doc.revisions.find((r) => r.rev === rev) || doc.revisions[doc.revisions.length - 1];
   const prev = doc.revisions.find((r) => r.rev === cur.rev - 1);
@@ -175,43 +171,33 @@ function Doc({ id }) {
         {tab === "diff" && prev ? <Diff from={prev.content} to={cur.content} /> : <Md text={cur.content} />}
       </div>
 
-      <div className="card">
-        <h2>Decision</h2>
-        {!isCurrent && <p className="muted">You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>}
-        {isCurrent && (
+      {doc.decisions?.length > 0 && (
+        <div className="card">
+          <h2>Review history</h2>
+          {[...doc.decisions].reverse().map((d, i) => (
+            <div key={i} className="comment small">
+              <Badge status={d.status}>{d.status === "changes_requested" ? "Comment" : STATUS[d.status]}</Badge> r{d.revision} · {d.reviewer || "reviewer"} · {ago(d.at)}
+              {d.reason && <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.reason}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="decision-bar">
+        {isCurrent ? (
           <>
-            <textarea placeholder="Reason (required to reject or request changes)" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <textarea rows={2} placeholder="Comment (required to comment or reject)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Comment" />
             <div className="row" style={{ marginTop: 8 }}>
               <button className="ok" disabled={busy} onClick={() => decide("approve")}>Approve</button>
-              <button className="warn" disabled={busy || !reason.trim()} onClick={() => decide("request_changes")}>Request changes</button>
+              <button className="warn" disabled={busy || !reason.trim()} onClick={() => decide("request_changes")} title="Sends your comment to the agent and requests changes">Comment</button>
               <button className="bad" disabled={busy || !reason.trim()} onClick={() => decide("reject")}>Reject</button>
+              <span className="small muted">Comment sends it back to the agent as changes requested.</span>
             </div>
           </>
+        ) : (
+          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>
         )}
-        {err && <p className="err">{err}</p>}
-        {doc.decisions?.length > 0 && (
-          <div style={{ marginTop: 12 }}>
-            {[...doc.decisions].reverse().map((d, i) => (
-              <div key={i} className="comment small">
-                <Badge status={d.status}>{STATUS[d.status]}</Badge> r{d.revision} · {d.reviewer || "reviewer"} · {ago(d.at)}
-                {d.reason && <div>{d.reason}</div>}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h2>Comments</h2>
-        {doc.comments?.length ? doc.comments.map((c) => (
-          <div key={c.id} className={`comment ${c.resolved ? "done" : ""}`}>
-            <div className="row small muted"><Badge>r{c.revision}</Badge><span className="grow">{c.author || "reviewer"} · {ago(c.at)}</span>
-              <button className="small" onClick={() => resolve(c)} disabled={busy}>{c.resolved ? "Reopen" : "Resolve"}</button></div>
-            <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{c.body}</div>
-          </div>
-        )) : <p className="muted">No comments yet.</p>}
-        <textarea placeholder={`Comment on r${cur.rev}`} value={comment} onChange={(e) => setComment(e.target.value)} style={{ marginTop: 8 }} />
-        <div style={{ marginTop: 8 }}><button className="primary" disabled={busy || !comment.trim()} onClick={addComment}>Add comment</button></div>
+        {err && <p className="err" style={{ marginBottom: 0 }}>{err}</p>}
       </div>
     </>
   );
@@ -238,7 +224,7 @@ function Tokens() {
   const fmt = (v) => (v ? new Date(v).toLocaleDateString() : "—");
   return (
     <>
-      <h1>API tokens</h1>
+      <h2 style={{ fontSize: 18 }}>API tokens</h2>
       <form className="card" onSubmit={create}>
         <h2>New token</h2>
         <div className="row">
@@ -284,6 +270,29 @@ function Tokens() {
   );
 }
 
+function UserMenu({ me, onSignOut }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !ref.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  return (
+    <div className="menu" ref={ref}>
+      <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>{me.name} ▾</button>
+      {open && (
+        <div className="menu-list" role="menu">
+          <a href="#/settings" role="menuitem" onClick={() => setOpen(false)}>Settings</a>
+          <button role="menuitem" onClick={onSignOut}>Sign out</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [me, setMe] = useState(undefined);
   const [devLogin, setDevLogin] = useState(false);
@@ -299,14 +308,12 @@ export default function App() {
       <header className="bar">
         <span className="brand">wreview</span>
         <nav>
-          <a href="#/" className={route[0] === "" || route[0] === "d" ? "on" : ""}>Reviews</a>
-          <a href="#/tokens" className={route[0] === "tokens" ? "on" : ""}>Tokens</a>
+          <a href="#/" className={route[0] === "settings" ? "" : "on"}>Reviews</a>
         </nav>
-        <span className="small muted">{me.name}</span>
-        <button onClick={signOut}>Sign out</button>
+        <UserMenu me={me} onSignOut={signOut} />
       </header>
       <main>
-        {route[0] === "d" && route[1] ? <Doc id={route[1]} key={route[1]} /> : route[0] === "tokens" ? <Tokens /> : <Inbox />}
+        {route[0] === "d" && route[1] ? <Doc id={route[1]} key={route[1]} /> : route[0] === "settings" ? <><h1>Settings</h1><Tokens /></> : <Inbox />}
       </main>
     </>
   );

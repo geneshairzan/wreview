@@ -12,7 +12,7 @@ wreview is a review gate. You submit Markdown. A human approves, rejects or comm
 | Variable | Meaning |
 |---|---|
 | `WREVIEW_URL` | Base URL of the service, no trailing slash |
-| `WREVIEW_TOKEN` | API token (`wr_...`), created by the reviewer under Tokens |
+| `WREVIEW_TOKEN` | API token (`wr_...`), created by the reviewer under Settings |
 
 - Needs `curl` and `jq`.
 - Use the helper next to this file: `wr` (run `./wr help`). Copy this folder to `~/.claude/skills/wreview/` to install.
