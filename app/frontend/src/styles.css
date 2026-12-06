@@ -2,25 +2,35 @@
   --bg: #f6f7f9; --panel: #fff; --text: #14181f; --muted: #5d6675; --line: #dde1e8;
   --accent: #1f6feb; --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e;
   --add: #e6ffec; --del: #ffebe9; --code: #eef0f4;
-  color-scheme: light dark;
+  --hdr: 58px;
+  color-scheme: light;
 }
+/* Theme: follows the system until the switch is used, then data-theme wins. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0e1116; --panel: #161b22; --text: #e6e9ef; --muted: #9aa4b2; --line: #2b323d;
     --accent: #4c9aff; --ok: #3fb950; --warn: #d29922; --bad: #f85149;
     --add: #12301d; --del: #3a1618; --code: #1d232c;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+    --bg: #0e1116; --panel: #161b22; --text: #e6e9ef; --muted: #9aa4b2; --line: #2b323d;
+    --accent: #4c9aff; --ok: #3fb950; --warn: #d29922; --bad: #f85149;
+    --add: #12301d; --del: #3a1618; --code: #1d232c;
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 header.bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
 header.bar .brand { font-weight: 700; color: var(--text); }
+.grow { flex: 1; min-width: 0; }
 header.bar nav { display: flex; gap: 14px; flex: 1; }
 header.bar nav a.on { color: var(--text); font-weight: 600; }
-main { max-width: 980px; margin: 0 auto; padding: 16px 16px 0; }
+main { max-width: 980px; margin: 0 auto; padding: 16px 16px 0; display: flex; flex-direction: column; min-height: calc(100vh - var(--hdr)); }
 /* Long documents: the decision stays reachable at the bottom of the viewport. */
-.decision-bar { position: sticky; bottom: 0; z-index: 3; margin-top: 14px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px 8px 0 0; box-shadow: 0 -6px 16px rgba(0, 0, 0, .12); }
+.decision-bar { position: sticky; bottom: 0; z-index: 3; margin-top: auto; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--line); border-radius: 8px 8px 0 0; box-shadow: 0 -6px 16px rgba(0, 0, 0, .12); }
 .decision-bar textarea { min-height: 0; }
 .menu { position: relative; }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 160px; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 5; }

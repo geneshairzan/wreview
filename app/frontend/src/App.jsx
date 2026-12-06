@@ -126,7 +126,9 @@ function Doc({ id }) {
   const [doc, setDoc] = useState(null);
   const [rev, setRev] = useState(null);
   const [tab, setTab] = useState("view");
-  const [reason, setReason] = useState("");
+  const [comment, setComment] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api(`/api/ui/documents/${id}`).then((d) => { setDoc(d); setRev((r) => (r && r <= d.current_revision ? r : d.current_revision)); }).catch((e) => setErr(e.message)), [id]);
@@ -138,7 +140,7 @@ function Doc({ id }) {
     setBusy(true);
     try { setDoc(await fn()); setErr(""); after?.(); } catch (e) { setErr(e.message); if (e.status === 409) load(); } finally { setBusy(false); }
   };
-  const decide = (decision) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => setReason(""));
+  const decide = (decision, reason) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => { setComment(""); setRejectReason(""); setRejecting(false); });
 
   const cur = doc.revisions.find((r) => r.rev === rev) || doc.revisions[doc.revisions.length - 1];
   const prev = doc.revisions.find((r) => r.rev === cur.rev - 1);
@@ -183,19 +185,33 @@ function Doc({ id }) {
         </div>
       )}
 
+      {isCurrent && (
+        <div className="card">
+          <h2>Comment</h2>
+          <textarea rows={3} placeholder="Write a comment for the agent" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" />
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="warn" disabled={busy || !comment.trim()} onClick={() => decide("request_changes", comment)}>Comment</button>
+            <span className="small muted">Sent to the agent as changes requested.</span>
+          </div>
+        </div>
+      )}
+
       <div className="decision-bar">
-        {isCurrent ? (
+        {!isCurrent ? (
+          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>
+        ) : rejecting ? (
           <>
-            <textarea rows={2} placeholder="Comment (required to comment or reject)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Comment" />
+            <textarea autoFocus rows={2} placeholder="Reason for rejecting (required)" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} aria-label="Reason for rejecting" />
             <div className="row" style={{ marginTop: 8 }}>
-              <button className="ok" disabled={busy} onClick={() => decide("approve")}>Approve</button>
-              <button className="warn" disabled={busy || !reason.trim()} onClick={() => decide("request_changes")} title="Sends your comment to the agent and requests changes">Comment</button>
-              <button className="bad" disabled={busy || !reason.trim()} onClick={() => decide("reject")}>Reject</button>
-              <span className="small muted">Comment sends it back to the agent as changes requested.</span>
+              <button className="bad" disabled={busy || !rejectReason.trim()} onClick={() => decide("reject", rejectReason)}>Confirm reject</button>
+              <button onClick={() => { setRejecting(false); setRejectReason(""); }}>Cancel</button>
             </div>
           </>
         ) : (
-          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>
+          <div className="row">
+            <button className="ok" disabled={busy} onClick={() => decide("approve", "")}>Approve</button>
+            <button className="bad" disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
+          </div>
         )}
         {err && <p className="err" style={{ marginBottom: 0 }}>{err}</p>}
       </div>
@@ -270,6 +286,18 @@ function Tokens() {
   );
 }
 
+function ThemeToggle() {
+  const current = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const [theme, setTheme] = useState(current);
+  const flip = () => {
+    const t = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem("theme", t); } catch { /* private mode: keep for this visit only */ }
+    setTheme(t);
+  };
+  return <button onClick={flip} title="Switch theme" aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button>;
+}
+
 function UserMenu({ me, onSignOut }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -306,10 +334,9 @@ export default function App() {
   return (
     <>
       <header className="bar">
-        <span className="brand">wreview</span>
-        <nav>
-          <a href="#/" className={route[0] === "settings" ? "" : "on"}>Reviews</a>
-        </nav>
+        <a href="#/" className="brand">wreview</a>
+        <span className="grow" />
+        <ThemeToggle />
         <UserMenu me={me} onSignOut={signOut} />
       </header>
       <main>
