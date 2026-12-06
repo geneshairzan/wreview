@@ -203,12 +203,11 @@ func filterFrom(r *http.Request) (listFilter, error) {
 // Agent API.
 
 type upsertReq struct {
-	TaskID       string `json:"task_id"`
-	Project      string `json:"project"`
-	Content      string `json:"content"`
-	Kind         string `json:"kind"`
-	RfcNo        *int   `json:"rfc_no"`
-	BaseRevision *int   `json:"base_revision"`
+	TaskID  string `json:"task_id"`
+	Project string `json:"project"`
+	Content string `json:"content"`
+	Kind    string `json:"kind"`
+	RfcNo   *int   `json:"rfc_no"`
 }
 
 func (rq *upsertReq) validate() error {
@@ -233,17 +232,11 @@ func (rq *upsertReq) validate() error {
 		return bad("content must be valid UTF-8 without NUL bytes")
 	case rq.RfcNo != nil && *rq.RfcNo < 1:
 		return bad("rfc_no must be a positive integer")
-	case rq.BaseRevision != nil && *rq.BaseRevision < 0:
-		return bad("base_revision must be 0 or more")
 	}
 	return nil
 }
 
-func stale(cur int) *apiErr {
-	return &apiErr{Status: 409, Msg: "base_revision is missing or stale; read the document and resubmit", Extra: map[string]any{"current_revision": cur}}
-}
-
-// upsert writes a new revision (or creates the document). It returns the document id and whether a revision was created.
+// upsert replaces the whole document (or creates it). The previous body is kept as history. It returns the document id and whether a revision was created.
 func (s *Server) upsert(ctx context.Context, rq *upsertReq, author string) (docID string, created bool, err error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -260,9 +253,6 @@ func (s *Server) upsert(ctx context.Context, rq *upsertReq, author string) (docI
 	err = tx.QueryRow(ctx, `select id,current_rev,kind,rfc_no from documents where project_id=$1 and task_id=$2 for update`, pid, rq.TaskID).Scan(&docID, &cur, &kind, &rfcNo)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if rq.BaseRevision != nil && *rq.BaseRevision != 0 {
-			return "", false, stale(0)
-		}
 		ref := rq.RfcNo
 		if rq.Kind == "rfc" {
 			if rq.RfcNo != nil {
@@ -286,9 +276,6 @@ func (s *Server) upsert(ctx context.Context, rq *upsertReq, author string) (docI
 	default:
 		if rq.Kind != kind {
 			return "", false, bad("kind cannot change after creation")
-		}
-		if rq.BaseRevision == nil || *rq.BaseRevision != cur {
-			return "", false, stale(cur)
 		}
 		if kind == "rfc" && rq.RfcNo != nil && (rfcNo == nil || *rq.RfcNo != *rfcNo) {
 			return "", false, bad("rfc_no of an rfc cannot be changed")

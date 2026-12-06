@@ -14,16 +14,15 @@ const LOGIN_ERRORS = {
 };
 
 const STEPS = [
-  ["01", "Submit", "An agent posts Markdown with a project and a task id. The project is created if it does not exist. Every update is a new revision."],
-  ["02", "Review", "Open it on any device. Read the rendered page, or switch to a diff against the previous revision."],
-  ["03", "Decide", "Approve, reject with a reason, or send a comment back as changes requested. A decision is tied to one revision."],
+  ["01", "Submit", "An agent posts Markdown with a project and a task id. The project is created if it does not exist. Sending the same task id again replaces the whole document."],
+  ["02", "Review", "Open it on any device. Read the rendered page."],
+  ["03", "Decide", "Approve, reject with a reason, or send a comment back as changes requested. A decision applies to the content you read."],
   ["04", "Read back", "Later, ask the agent to check by task id or RFC number. It reads the status, the reason and your comments."],
 ];
 
 const FEATURES = [
   ["RFC numbers", "Each project numbers its RFCs. Ask for RFC-0003, not for a file name."],
-  ["Revision history", "Every revision is kept in full, with a diff against the one before."],
-  ["Approval you can trust", "A new revision after approval puts the document back in review."],
+  ["Approval you can trust", "Sending new content after approval puts the document back in review."],
   ["Agents cannot approve", "API tokens read and submit. Only a signed-in person can decide."],
   ["Scoped tokens", "Read or write, one project or all, with expiry and instant revoke."],
   ["Single sign-on", "Sign in with SENTRA. No passwords are stored here."],

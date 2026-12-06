@@ -110,7 +110,7 @@ func TestApprovalBindsToRevision(t *testing.T) {
 	}
 
 	// Agent submits revision 2: approval is superseded, status returns to submitted.
-	doc["content"], doc["base_revision"] = "# v2", 1
+	doc["content"] = "# v2"
 	code, d = e.do("POST", "/api/v1/documents", e.token, false, doc)
 	if code != 200 || num(d, "current_revision") != 2 || d["status"] != "submitted" || d["approved_is_current"] != false {
 		t.Fatalf("revise: %d %v", code, d)
@@ -147,25 +147,20 @@ func TestAgentTokenCannotReview(t *testing.T) {
 	}
 }
 
-func TestStaleBaseRevision(t *testing.T) {
+func TestUpdateReplacesWholeDocument(t *testing.T) {
 	e := setup(t)
 	doc := map[string]any{"task_id": "T-1", "project": "demo", "content": "a"}
 	e.do("POST", "/api/v1/documents", e.token, false, doc)
-	doc["content"] = "b" // update without base_revision
-	if code, d := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 409 || num(d, "current_revision") != 1 {
-		t.Fatalf("missing base: %d %v", code, d)
+	doc["content"] = "b" // no base needed: the client always sends the whole document
+	if code, d := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 200 || d["status"] != "submitted" {
+		t.Fatalf("update: %d %v", code, d)
 	}
-	doc["base_revision"] = 5
-	if code, _ := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 409 {
-		t.Fatalf("stale base: %d", code)
+	_, d := e.do("GET", "/api/v1/projects/demo/documents/T-1", e.token, false, nil)
+	if d["content"] != "b" {
+		t.Fatalf("content: %v", d)
 	}
-	doc["base_revision"] = 1
-	if code, d := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 200 || num(d, "current_revision") != 2 {
-		t.Fatalf("good base: %d %v", code, d)
-	}
-	// Same content again is a no-op, not a new revision.
-	doc["base_revision"] = 2
-	if code, d := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 200 || num(d, "current_revision") != 2 || d["revision_created"] != false {
+	// Same content again is a no-op.
+	if code, d := e.do("POST", "/api/v1/documents", e.token, false, doc); code != 200 || d["revision_created"] != false {
 		t.Fatalf("noop: %d %v", code, d)
 	}
 }

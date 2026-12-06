@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { diffLines } from "diff";
 import { api, STATUS, rfcLabel, ago } from "./api.js";
 import Landing from "./Landing.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
@@ -103,13 +102,12 @@ function Inbox() {
         <div key={p} className="card">
           <h3 style={{ margin: "0 0 6px" }}>{p} <span className="muted small">{items.length}</span></h3>
           <table className="t">
-            <thead><tr><th>Task</th><th>Type</th><th>Rev</th><th>Updated</th><th>Status</th></tr></thead>
+            <thead><tr><th>Task</th><th>Type</th><th>Updated</th><th>Status</th></tr></thead>
             <tbody>
               {items.map((d) => (
                 <tr key={d.id}>
                   <td><Link to={`/workspace/${d.id}`}>{d.task_id}</Link></td>
                   <td>{d.kind === "rfc" ? rfcLabel(d.rfc_no) : d.rfc_no ? `task → ${rfcLabel(d.rfc_no)}` : "task"}</td>
-                  <td>r{d.current_revision}</td>
                   <td>{ago(d.updated_at)}</td>
                   <td><Badge status={d.status}>{STATUS[d.status]}</Badge></td>
                 </tr>
@@ -122,28 +120,29 @@ function Inbox() {
   );
 }
 
-function Diff({ from, to }) {
-  const parts = diffLines(from, to);
+function Copy({ text }) {
+  const [ok, setOk] = useState(false);
   return (
-    <div className="diff card">
-      {parts.flatMap((p, i) =>
-        p.value.replace(/\n$/, "").split("\n").map((line, j) => (
-          <div key={`${i}-${j}`} className={p.added ? "add" : p.removed ? "del" : ""}>{(p.added ? "+ " : p.removed ? "- " : "  ") + line}</div>
-        ))
-      )}
-    </div>
+    <button className="small" style={{ padding: "0 6px" }} title="Copy" aria-label={`Copy ${text}`}
+      onClick={() => navigator.clipboard.writeText(text).then(() => { setOk(true); setTimeout(() => setOk(false), 1200); })}>
+      {ok ? "✓" : "⧉"}
+    </button>
   );
+}
+
+// Title is the first H1 of the submission; the body then omits it. Falls back to the task id.
+function splitTitle(md, fallback) {
+  const m = md.match(/^\s*#\s+(.+?)\s*(?:\n|$)/);
+  return m ? [m[1], md.slice(m[0].length)] : [fallback, md];
 }
 
 function Doc({ id }) {
   const [doc, setDoc] = useState(null);
-  const [rev, setRev] = useState(null);
-  const [tab, setTab] = useState("view");
   const [mode, setMode] = useState(null); // null | "comment" | "reject": the text box shows only then
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api(`/api/ui/documents/${id}`).then((d) => { setDoc(d); setRev((r) => (r && r <= d.current_revision ? r : d.current_revision)); }).catch((e) => setErr(e.message)), [id]);
+  const load = useCallback(() => api(`/api/ui/documents/${id}`).then((d) => { setDoc(d); }).catch((e) => setErr(e.message)), [id]);
   useEffect(() => { load(); }, [load]);
   useRefreshOnFocus(load);
   if (!doc) return err ? <p className="err">{err}</p> : <p className="muted">Loading…</p>;
@@ -154,43 +153,28 @@ function Doc({ id }) {
   };
   const decide = (decision, reason) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => { setText(""); setMode(null); });
 
-  const cur = doc.revisions.find((r) => r.rev === rev) || doc.revisions[doc.revisions.length - 1];
-  const prev = doc.revisions.find((r) => r.rev === cur.rev - 1);
-  const isCurrent = cur.rev === doc.current_revision;
+  const last = doc.revisions[doc.revisions.length - 1];
+  const [title, body] = splitTitle(last.content, doc.task_id);
   return (
     <>
       <p className="small"><Link to="/workspace">← Workspace</Link></p>
-      <h1 style={{ overflowWrap: "anywhere" }}>{doc.project} / {doc.task_id}</h1>
-      <div className="row small" style={{ marginBottom: 12 }}>
-        <Badge status={doc.status}>{STATUS[doc.status]}</Badge>
-        <Badge>{doc.kind === "rfc" ? rfcLabel(doc.rfc_no) : "task"}</Badge>
-        {doc.kind === "task" && doc.rfc_no && <Badge>→ {rfcLabel(doc.rfc_no)}</Badge>}
-        {doc.approved_revision && !doc.approved_is_current && <span className="muted">Last approved: r{doc.approved_revision}</span>}
+      <div style={{ marginBottom: 8 }}><Badge status={doc.status}>{STATUS[doc.status]}</Badge></div>
+      <h1 style={{ overflowWrap: "anywhere", marginBottom: 8 }}>{title}</h1>
+      <div className="small" style={{ marginBottom: 12, display: "grid", gap: 4 }}>
+        <div>Project: {doc.project}</div>
+        <div>Task id: {doc.task_id} <Copy text={doc.task_id} /></div>
+        {doc.rfc_no && <div>RFC: {rfcLabel(doc.rfc_no)} <Copy text={rfcLabel(doc.rfc_no)} /></div>}
+        <div>Submitted by: {last.author} · {ago(last.at)}</div>
       </div>
 
-      <div className="card">
-        <div className="row" style={{ marginBottom: 10 }}>
-          <select value={cur.rev} onChange={(e) => setRev(Number(e.target.value))} className="grow" aria-label="Revision">
-            {[...doc.revisions].reverse().map((r) => (
-              <option key={r.rev} value={r.rev}>
-                r{r.rev}{r.rev === doc.current_revision ? " (current)" : ""} · {r.author} · {ago(r.at)}{r.outcome ? ` · ${r.outcome}` : ""}{r.superseded ? " (superseded)" : ""}
-              </option>
-            ))}
-          </select>
-          <div className="tabs" style={{ margin: 0 }}>
-            <button className={tab === "view" ? "on" : ""} onClick={() => setTab("view")}>Document</button>
-            <button className={tab === "diff" ? "on" : ""} onClick={() => setTab("diff")} disabled={!prev}>Changes</button>
-          </div>
-        </div>
-        {tab === "diff" && prev ? <Diff from={prev.content} to={cur.content} /> : <Md text={cur.content} />}
-      </div>
+      <div className="card"><Md text={body} /></div>
 
       {doc.decisions?.length > 0 && (
         <div className="card">
           <h2>Review history</h2>
           {[...doc.decisions].reverse().map((d, i) => (
             <div key={i} className="comment small">
-              <Badge status={d.status}>{d.status === "changes_requested" ? "Comment" : STATUS[d.status]}</Badge> r{d.revision} · {d.reviewer || "reviewer"} · {ago(d.at)}
+              <Badge status={d.status}>{d.status === "changes_requested" ? "Comment" : STATUS[d.status]}</Badge> {d.reviewer || "reviewer"} · {ago(d.at)}
               {d.reason && <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.reason}</div>}
             </div>
           ))}
@@ -198,10 +182,7 @@ function Doc({ id }) {
       )}
 
       <div className="decision-bar">
-        {!isCurrent ? (
-          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<button className="small" onClick={() => setRev(doc.current_revision)}>Show current</button></p>
-        ) : (
-          <>
+        <>
             {mode && (
               <textarea autoFocus rows={3} placeholder={mode === "reject" ? "Reason for rejecting (required)" : "Write a comment for the agent"} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === "reject" ? "Reason for rejecting" : "Comment"} />
             )}
@@ -221,8 +202,7 @@ function Doc({ id }) {
                 </>
               )}
             </div>
-          </>
-        )}
+        </>
         {err && <p className="err" style={{ marginBottom: 0 }}>{err}</p>}
       </div>
     </>

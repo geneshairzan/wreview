@@ -120,16 +120,15 @@ curl -X POST "$WREVIEW_URL/api/v1/documents" \
 
 | Endpoint | Use |
 |---|---|
-| `POST /api/v1/documents` | Create or update `{project, task_id, content, kind?, rfc_no?, base_revision?}` |
+| `POST /api/v1/documents` | Create or replace `{project, task_id, content, kind?, rfc_no?}` |
 | `GET /api/v1/projects/{project}/documents/{task_id}` | Read one document |
 | `GET /api/v1/projects/{project}/rfcs/{rfc_no}` | Read an RFC by number |
 | `GET /api/v1/documents?project=&status=&kind=&rfc_no=` | List, without content |
 
 | Rule | Detail |
 |---|---|
-| `base_revision` | Required on update. A stale value returns `409` with `current_revision`. |
 | `rfc_no` | Server-assigned for `kind: rfc`. On a task it references an RFC in the same project. |
-| Same content again | Creates no new revision. |
+| Same content again | No change. |
 | Limits | 1 MiB per document. Rate limit per token. |
 
 ## Sign-in

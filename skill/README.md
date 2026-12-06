@@ -58,10 +58,9 @@ wr list   [--project P] [--status S] [--kind K] [--rfc N]
 | Field | Rule |
 |---|---|
 | `project` | Slug `[a-z0-9-]`, created on first use. Reuse the exact slug. |
-| `task_id` | Your stable id, unique per project. Same id means a new revision. |
+| `task_id` | Your stable id, unique per project. Same id replaces the whole document. |
 | `--kind rfc` | A plan is an RFC. The server assigns the number. |
 | `--rfc N` | On a task: reference RFC N in the same project. |
-| `--base N` | Revision you read. A stale value returns 409. Default: latest. |
 
 ## Configuration
 
