@@ -61,6 +61,13 @@ function Md({ text }) {
   );
 }
 
+// Newest first inside each project; projects ordered by their newest item.
+function groupByProject(docs) {
+  const m = new Map();
+  [...docs].sort((x, y) => new Date(y.updated_at) - new Date(x.updated_at)).forEach((d) => m.set(d.project, [...(m.get(d.project) || []), d]));
+  return [...m];
+}
+
 function Inbox() {
   const [status, setStatus] = useState("submitted");
   const [project, setProject] = useState("");
@@ -90,23 +97,27 @@ function Inbox() {
         </select>
       </div>
       {err && <p className="err">{err}</p>}
-      <div className="card list">
-        {docs === null && <p className="item muted">Loading…</p>}
-        {docs?.length === 0 && <p className="item muted">Nothing here.</p>}
-        {docs?.map((d) => (
-          <Link key={d.id} className="item" to={`/workspace/${d.id}`}>
-            <div className="row">
-              <span className="title grow">{d.project} / {d.task_id}</span>
-              <Badge status={d.status}>{STATUS[d.status]}</Badge>
-            </div>
-            <div className="row small muted">
-              <span>{d.kind === "rfc" ? rfcLabel(d.rfc_no) : d.rfc_no ? `task → ${rfcLabel(d.rfc_no)}` : "task"}</span>
-              <span>r{d.current_revision}</span>
-              <span>{ago(d.updated_at)}</span>
-            </div>
-          </Link>
-        ))}
-      </div>
+      {docs === null && <p className="muted">Loading…</p>}
+      {docs?.length === 0 && <p className="muted">Nothing here.</p>}
+      {groupByProject(docs || []).map(([p, items]) => (
+        <div key={p} className="card">
+          <h3 style={{ margin: "0 0 6px" }}>{p} <span className="muted small">{items.length}</span></h3>
+          <table className="t">
+            <thead><tr><th>Task</th><th>Type</th><th>Rev</th><th>Updated</th><th>Status</th></tr></thead>
+            <tbody>
+              {items.map((d) => (
+                <tr key={d.id}>
+                  <td><Link to={`/workspace/${d.id}`}>{d.task_id}</Link></td>
+                  <td>{d.kind === "rfc" ? rfcLabel(d.rfc_no) : d.rfc_no ? `task → ${rfcLabel(d.rfc_no)}` : "task"}</td>
+                  <td>r{d.current_revision}</td>
+                  <td>{ago(d.updated_at)}</td>
+                  <td><Badge status={d.status}>{STATUS[d.status]}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
     </>
   );
 }
