@@ -57,5 +57,5 @@ app/
 
 - Backend entry: `app/backend/cmd/server/main.go`. Code in `app/backend/internal/wr/`.
 - Migrations: plain SQL in `app/db/migrations/`, applied in name order at start.
-- Agent skill: `skill/wreview/` (SKILL.md and the `wr` helper script).
+- Agent skills: `skill/wreview-read/`, `skill/wreview-write/`, shared helper `skill/wr`, installer `skill/install.sh`.
 - Commands: see `CLAUDE.md`.

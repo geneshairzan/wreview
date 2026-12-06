@@ -2,6 +2,10 @@
 # wreview helper: submit and read documents. Needs curl and jq.
 set -euo pipefail
 
+# Machine-wide config written by install.sh. Variables already in the environment win.
+cfg="${WREVIEW_CONFIG:-$HOME/.config/wreview/env}"
+if [ -z "${WREVIEW_TOKEN:-}" ] && [ -f "$cfg" ]; then set -a; . "$cfg"; set +a; fi
+
 : "${WREVIEW_URL:?set WREVIEW_URL}"
 : "${WREVIEW_TOKEN:?set WREVIEW_TOKEN}"
 base="${WREVIEW_URL%/}/api/v1"
