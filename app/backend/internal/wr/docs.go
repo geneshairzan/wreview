@@ -77,7 +77,7 @@ func (s *Server) scanDoc(row pgx.Row) (*DocView, error) {
 	if err := row.Scan(&d.ID, &d.Project, &d.TaskID, &d.Kind, &d.RfcNo, &d.Status, &d.CurrentRevision, &d.ApprovedRevision, &d.UpdatedAt, &d.OpenComments); err != nil {
 		return nil, err
 	}
-	d.URL = s.cfg.AppURL + "/#/d/" + d.ID
+	d.URL = s.cfg.AppURL + "/workspace/" + d.ID
 	d.ApprovedIsCurrent = d.Status == "approved" && d.ApprovedRevision != nil && *d.ApprovedRevision == d.CurrentRevision
 	return d, nil
 }

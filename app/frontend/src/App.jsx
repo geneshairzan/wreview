@@ -6,14 +6,37 @@ import { api, STATUS, rfcLabel, ago } from "./api.js";
 import Landing from "./Landing.jsx";
 import ThemeToggle from "./ThemeToggle.jsx";
 
+// Path routes: / (main page), /workspace, /workspace/<id>, /settings. Old hash links (/#/d/<id>) are rewritten once.
+function currentPath() {
+  const m = location.hash.match(/^#\/(inbox|settings|d\/[\w-]+)$/);
+  if (m) history.replaceState({}, "", m[1] === "inbox" ? "/workspace" : m[1] === "settings" ? "/settings" : "/workspace/" + m[1].slice(2));
+  return location.pathname;
+}
+
+function go(to) {
+  history.pushState({}, "", to);
+  dispatchEvent(new PopStateEvent("popstate"));
+  scrollTo(0, 0);
+}
+
+function Link({ to, onClick, ...p }) {
+  const click = (e) => {
+    onClick?.(e);
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(to);
+  };
+  return <a href={to} {...p} onClick={click} />;
+}
+
 function useRoute() {
-  const [hash, setHash] = useState(location.hash);
+  const [path, setPath] = useState(currentPath);
   useEffect(() => {
-    const f = () => setHash(location.hash);
-    addEventListener("hashchange", f);
-    return () => removeEventListener("hashchange", f);
+    const f = () => setPath(currentPath());
+    addEventListener("popstate", f);
+    return () => removeEventListener("popstate", f);
   }, []);
-  return hash.replace(/^#\/?/, "").split("/");
+  return path.replace(/^\/+|\/+$/g, "").split("/");
 }
 
 // Reload when the tab regains focus, so a review opened on a phone is current.
@@ -56,7 +79,7 @@ function Inbox() {
   const tabs = [["submitted", "Pending"], ["changes_requested", "Changes requested"], ["approved", "Approved"], ["rejected", "Rejected"], ["", "All"]];
   return (
     <>
-      <h1>Reviews</h1>
+      <h1>Workspace</h1>
       <div className="row" style={{ marginBottom: 12 }}>
         <div className="chips grow">
           {tabs.map(([v, l]) => <button key={v} className={`chip ${status === v ? "on" : ""}`} onClick={() => setStatus(v)}>{l}</button>)}
@@ -71,7 +94,7 @@ function Inbox() {
         {docs === null && <p className="item muted">Loading…</p>}
         {docs?.length === 0 && <p className="item muted">Nothing here.</p>}
         {docs?.map((d) => (
-          <a key={d.id} className="item" href={`#/d/${d.id}`}>
+          <Link key={d.id} className="item" to={`/workspace/${d.id}`}>
             <div className="row">
               <span className="title grow">{d.project} / {d.task_id}</span>
               <Badge status={d.status}>{STATUS[d.status]}</Badge>
@@ -81,7 +104,7 @@ function Inbox() {
               <span>r{d.current_revision}</span>
               <span>{ago(d.updated_at)}</span>
             </div>
-          </a>
+          </Link>
         ))}
       </div>
     </>
@@ -125,7 +148,7 @@ function Doc({ id }) {
   const isCurrent = cur.rev === doc.current_revision;
   return (
     <>
-      <p className="small"><a href="#/">← Reviews</a></p>
+      <p className="small"><Link to="/workspace">← Workspace</Link></p>
       <h1 style={{ overflowWrap: "anywhere" }}>{doc.project} / {doc.task_id}</h1>
       <div className="row small" style={{ marginBottom: 12 }}>
         <Badge status={doc.status}>{STATUS[doc.status]}</Badge>
@@ -165,7 +188,7 @@ function Doc({ id }) {
 
       <div className="decision-bar">
         {!isCurrent ? (
-          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>
+          <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<button className="small" onClick={() => setRev(doc.current_revision)}>Show current</button></p>
         ) : (
           <>
             {mode && (
@@ -277,7 +300,7 @@ function UserMenu({ me, onSignOut }) {
       <button onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>{me.name} ▾</button>
       {open && (
         <div className="menu-list" role="menu">
-          <a href="#/settings" role="menuitem" onClick={() => setOpen(false)}>Settings</a>
+          <Link to="/settings" role="menuitem" onClick={() => setOpen(false)}>Settings</Link>
           <button role="menuitem" onClick={onSignOut}>Sign out</button>
         </div>
       )}
@@ -293,18 +316,20 @@ export default function App() {
     api("/api/ui/me").then(setMe).catch((e) => { setDevLogin(!!e.data?.dev_login); setMe(null); });
   }, []);
   if (me === undefined) return null;
-  if (me === null) return <Landing devLogin={devLogin} />;
+  // "/" is the main page for everyone. The app lives at /workspace, /workspace/<id> and /settings.
+  const inApp = ["workspace", "settings"].includes(route[0]);
+  if (me === null || !inApp) return <Landing me={me} devLogin={devLogin} />;
   const signOut = async () => { const r = await api("/auth/logout", { method: "POST" }); location.href = r.redirect; };
   return (
     <>
       <header className="bar">
-        <a href="#/" className="brand">wreview</a>
+        <Link to="/workspace" className="brand">wreview</Link>
         <span className="grow" />
         <ThemeToggle />
         <UserMenu me={me} onSignOut={signOut} />
       </header>
       <main>
-        {route[0] === "d" && route[1] ? <Doc id={route[1]} key={route[1]} /> : route[0] === "settings" ? <><h1>Settings</h1><Tokens /></> : <Inbox />}
+        {route[0] === "workspace" && route[1] ? <Doc id={route[1]} key={route[1]} /> : route[0] === "settings" ? <><h1>Settings</h1><Tokens /></> : <Inbox />}
       </main>
     </>
   );

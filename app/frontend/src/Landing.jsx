@@ -29,21 +29,21 @@ const FEATURES = [
   ["Single sign-on", "Sign in with SENTRA. No passwords are stored here."],
 ];
 
-export default function Landing({ devLogin }) {
+export default function Landing({ me, devLogin }) {
   const code = new URLSearchParams(location.search).get("error");
-  const next = encodeURIComponent(location.pathname + location.hash);
-  const signIn = `/auth/start?next=${next}`;
+  // From the home page, sign-in continues to the workspace; from a document link it returns to that link.
+  const signIn = `/auth/start?next=${encodeURIComponent(location.pathname === "/" ? "/workspace" : location.pathname)}`;
   const origin = location.origin;
   return (
     <div className="lp">
       <header className="bar">
-        <a href="#/" className="brand">wreview</a>
+        <a href="/" className="brand">wreview</a>
         <nav className="lp-nav grow">
           <a href="#how" onClick={(e) => jump(e, "how")}>How it works</a>
           <a href="#skill" onClick={(e) => jump(e, "skill")}>Install the skill</a>
         </nav>
         <ThemeToggle />
-        <a href={signIn}><button className="primary">Sign in</button></a>
+        {me ? <a href="/workspace"><button className="primary">My workspace</button></a> : <a href={signIn}><button className="primary">Sign in</button></a>}
       </header>
 
       <section className="lp-hero">
@@ -53,12 +53,12 @@ export default function Landing({ devLogin }) {
           <p className="lp-lead">
             wreview holds the tasks, plans and RFCs your agents submit as Markdown. Approve, reject or comment from any device. Agents read your decision back by task id or RFC number.
           </p>
-          {code && <p className="err">{LOGIN_ERRORS[code] || "Sign-in failed."}</p>}
+          {!me && code && <p className="err">{LOGIN_ERRORS[code] || "Sign-in failed."}</p>}
           <div className="row">
-            <a href={signIn}><button className="primary lp-big">Sign in with SENTRA</button></a>
+            {me ? <a href="/workspace"><button className="primary lp-big">My workspace</button></a> : <a href={signIn}><button className="primary lp-big">Sign in with SENTRA</button></a>}
             <a href="#skill" onClick={(e) => jump(e, "skill")}><button className="lp-big">Install the skill</button></a>
           </div>
-          {devLogin && <p className="small"><a href="/auth/dev">Local dev sign-in</a></p>}
+          {!me && devLogin && <p className="small"><a href="/auth/dev">Local dev sign-in</a></p>}
         </div>
         <div className="lp-mock" aria-hidden="true">
           <div className="row small"><span className="badge submitted">Pending review</span><span className="badge">RFC-0003</span><span className="muted grow">r2 · token:agent</span></div>
@@ -124,7 +124,7 @@ WREVIEW_URL=${origin} WREVIEW_TOKEN=wr_... skill/install.sh`}</pre>
   );
 }
 
-// Anchor links without touching the hash: the app uses the hash for routing.
+// In-page anchors: scroll without changing the URL.
 function jump(e, id) {
   e.preventDefault();
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
