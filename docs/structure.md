@@ -55,4 +55,7 @@ app/
 └── db/          Postgres migrations and seed data
 ```
 
-- Entry points, test commands and migration tool: <fill in when the app is created>.
+- Backend entry: `app/backend/cmd/server/main.go`. Code in `app/backend/internal/wr/`.
+- Migrations: plain SQL in `app/db/migrations/`, applied in name order at start.
+- Agent skill: `skill/wreview/` (SKILL.md and the `wr` helper script).
+- Commands: see `CLAUDE.md`.

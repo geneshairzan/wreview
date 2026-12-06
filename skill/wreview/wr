@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# wreview helper: submit and read documents. Needs curl and jq.
+set -euo pipefail
+
+: "${WREVIEW_URL:?set WREVIEW_URL}"
+: "${WREVIEW_TOKEN:?set WREVIEW_TOKEN}"
+base="${WREVIEW_URL%/}/api/v1"
+
+req() { # method path [curl args...]
+  local m=$1 p=$2; shift 2
+  local out code
+  out=$(curl -sS -w '\n%{http_code}' -X "$m" -H "Authorization: Bearer $WREVIEW_TOKEN" "$@" "$base$p")
+  code=${out##*$'\n'}; out=${out%$'\n'*}
+  if [ "$code" -ge 400 ]; then echo "HTTP $code: $out" >&2; return 1; fi
+  printf '%s\n' "$out"
+}
+
+usage() {
+  cat <<'EOF'
+wr submit <project> <task_id> <file.md> [--kind task|rfc] [--rfc N] [--base N]
+wr get    <project> <task_id>
+wr rfc    <project> <rfc_no>
+wr list   [--project P] [--status S] [--kind K] [--rfc N]
+EOF
+}
+
+cmd=${1:-help}; shift || true
+case "$cmd" in
+  submit)
+    [ $# -ge 3 ] || { usage; exit 2; }
+    project=$1 task=$2 file=$3; shift 3
+    kind="" rfc="" basev=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --kind) kind=$2 ;; --rfc) rfc=$2 ;; --base) basev=$2 ;;
+        *) usage; exit 2 ;;
+      esac
+      shift 2
+    done
+    [ -f "$file" ] || { echo "no such file: $file" >&2; exit 2; }
+    if [ -z "$basev" ]; then # default: latest revision, or create
+      if cur=$(curl -sS -f -H "Authorization: Bearer $WREVIEW_TOKEN" "$base/projects/$project/documents/$task" 2>/dev/null); then
+        basev=$(jq -r .current_revision <<<"$cur")
+      fi
+    fi
+    body=$(jq -Rs --arg p "$project" --arg t "$task" --arg k "$kind" --arg r "$rfc" --arg b "$basev" \
+      '{project:$p, task_id:$t, content:.}
+       + (if $k != "" then {kind:$k} else {} end)
+       + (if $r != "" then {rfc_no:($r|tonumber)} else {} end)
+       + (if $b != "" then {base_revision:($b|tonumber)} else {} end)' "$file")
+    req POST /documents -H "Content-Type: application/json" -H "Idempotency-Key: $(uuidgen)" -d "$body" \
+      | jq '{project, task_id, kind, rfc_no, status, current_revision, revision_created, url}'
+    ;;
+  get) [ $# -eq 2 ] || { usage; exit 2; }; req GET "/projects/$1/documents/$2" ;;
+  rfc) [ $# -eq 2 ] || { usage; exit 2; }; req GET "/projects/$1/rfcs/$2" ;;
+  list)
+    q=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --project) q="$q&project=$2" ;; --status) q="$q&status=$2" ;; --kind) q="$q&kind=$2" ;; --rfc) q="$q&rfc_no=$2" ;;
+        *) usage; exit 2 ;;
+      esac
+      shift 2
+    done
+    req GET "/documents?${q#&}" | jq -r '.[] | [.project, .task_id, .kind, (.rfc_no // "-"), .status, ("r" + (.current_revision|tostring))] | @tsv'
+    ;;
+  *) usage ;;
+esac
