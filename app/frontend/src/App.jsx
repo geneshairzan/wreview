@@ -105,9 +105,8 @@ function Doc({ id }) {
   const [doc, setDoc] = useState(null);
   const [rev, setRev] = useState(null);
   const [tab, setTab] = useState("view");
-  const [comment, setComment] = useState("");
-  const [rejecting, setRejecting] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
+  const [mode, setMode] = useState(null); // null | "comment" | "reject": the text box shows only then
+  const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api(`/api/ui/documents/${id}`).then((d) => { setDoc(d); setRev((r) => (r && r <= d.current_revision ? r : d.current_revision)); }).catch((e) => setErr(e.message)), [id]);
@@ -119,7 +118,7 @@ function Doc({ id }) {
     setBusy(true);
     try { setDoc(await fn()); setErr(""); after?.(); } catch (e) { setErr(e.message); if (e.status === 409) load(); } finally { setBusy(false); }
   };
-  const decide = (decision, reason) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => { setComment(""); setRejectReason(""); setRejecting(false); });
+  const decide = (decision, reason) => act(() => api(`/api/ui/documents/${id}/decision`, { method: "POST", body: { decision, reason, revision: doc.current_revision } }), () => { setText(""); setMode(null); });
 
   const cur = doc.revisions.find((r) => r.rev === rev) || doc.revisions[doc.revisions.length - 1];
   const prev = doc.revisions.find((r) => r.rev === cur.rev - 1);
@@ -164,33 +163,31 @@ function Doc({ id }) {
         </div>
       )}
 
-      {isCurrent && (
-        <div className="card">
-          <h2>Comment</h2>
-          <textarea rows={3} placeholder="Write a comment for the agent" value={comment} onChange={(e) => setComment(e.target.value)} aria-label="Comment" />
-          <div className="row" style={{ marginTop: 8 }}>
-            <button className="warn" disabled={busy || !comment.trim()} onClick={() => decide("request_changes", comment)}>Comment</button>
-            <span className="small muted">Sent to the agent as changes requested.</span>
-          </div>
-        </div>
-      )}
-
       <div className="decision-bar">
         {!isCurrent ? (
           <p className="muted" style={{ margin: 0 }}>You are reading r{cur.rev}. A decision applies to the current revision (r{doc.current_revision}).{" "}<a href="#/d/" onClick={(e) => { e.preventDefault(); setRev(doc.current_revision); }}>Show current</a></p>
-        ) : rejecting ? (
+        ) : (
           <>
-            <textarea autoFocus rows={2} placeholder="Reason for rejecting (required)" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} aria-label="Reason for rejecting" />
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="bad" disabled={busy || !rejectReason.trim()} onClick={() => decide("reject", rejectReason)}>Confirm reject</button>
-              <button onClick={() => { setRejecting(false); setRejectReason(""); }}>Cancel</button>
+            {mode && (
+              <textarea autoFocus rows={3} placeholder={mode === "reject" ? "Reason for rejecting (required)" : "Write a comment for the agent"} value={text} onChange={(e) => setText(e.target.value)} aria-label={mode === "reject" ? "Reason for rejecting" : "Comment"} />
+            )}
+            <div className="row" style={mode ? { marginTop: 8 } : undefined}>
+              {mode === "comment" && <button className="warn" disabled={busy || !text.trim()} onClick={() => decide("request_changes", text)}>Send comment</button>}
+              {mode === "reject" && <button className="bad" disabled={busy || !text.trim()} onClick={() => decide("reject", text)}>Confirm reject</button>}
+              {mode ? (
+                <>
+                  <button onClick={() => { setMode(null); setText(""); }}>Cancel</button>
+                  {mode === "comment" && <span className="small muted">Sent to the agent as changes requested.</span>}
+                </>
+              ) : (
+                <>
+                  <button className="ok" disabled={busy} onClick={() => decide("approve", "")}>Approve</button>
+                  <button className="bad" disabled={busy} onClick={() => setMode("reject")}>Reject</button>
+                  <button className="warn" disabled={busy} onClick={() => setMode("comment")}>Comment</button>
+                </>
+              )}
             </div>
           </>
-        ) : (
-          <div className="row">
-            <button className="ok" disabled={busy} onClick={() => decide("approve", "")}>Approve</button>
-            <button className="bad" disabled={busy} onClick={() => setRejecting(true)}>Reject</button>
-          </div>
         )}
         {err && <p className="err" style={{ marginBottom: 0 }}>{err}</p>}
       </div>
