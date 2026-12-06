@@ -3,15 +3,8 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { diffLines } from "diff";
 import { api, STATUS, rfcLabel, ago } from "./api.js";
-
-const LOGIN_ERRORS = {
-  not_configured: "Sign-in is not configured on the server (SENTRA_URL is missing).",
-  state: "Sign-in expired or was tampered with. Try again.",
-  denied: "Sign-in was refused by SENTRA.",
-  no_access: "Your account has no reviewer access. Ask an admin for the reviewer role in SENTRA.",
-  sentra: "Could not reach SENTRA. Try again.",
-  server: "Server error during sign-in.",
-};
+import Landing from "./Landing.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 function useRoute() {
   const [hash, setHash] = useState(location.hash);
@@ -41,20 +34,6 @@ function Md({ text }) {
       <Markdown remarkPlugins={[remarkGfm]} components={{ a: (p) => <a {...p} target="_blank" rel="noreferrer noopener" /> }}>
         {text}
       </Markdown>
-    </div>
-  );
-}
-
-function Login({ devLogin }) {
-  const code = new URLSearchParams(location.search).get("error");
-  const next = encodeURIComponent(location.pathname + location.hash);
-  return (
-    <div className="center card">
-      <h1>wreview</h1>
-      <p className="muted">Review tasks, plans and RFCs submitted by agents.</p>
-      {code && <p className="err">{LOGIN_ERRORS[code] || "Sign-in failed."}</p>}
-      <p><a href={`/auth/start?next=${next}`}><button className="primary">Sign in with SENTRA</button></a></p>
-      {devLogin && <p className="small"><a href="/auth/dev">Local dev sign-in</a></p>}
     </div>
   );
 }
@@ -244,7 +223,7 @@ function Tokens() {
       <form className="card" onSubmit={create}>
         <h2>New token</h2>
         <div className="row">
-          <input placeholder="Name (for example claude-laptop)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="grow" required maxLength={80} />
+          <input placeholder="Name (for example agent-laptop)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="grow" required maxLength={80} />
           <input placeholder="Project (blank = all)" value={form.project} onChange={(e) => setForm({ ...form, project: e.target.value })} />
           <select value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} aria-label="Expiry">
             <option value={30}>30 days</option><option value={90}>90 days</option><option value={365}>1 year</option><option value={0}>No expiry</option>
@@ -286,18 +265,6 @@ function Tokens() {
   );
 }
 
-function ThemeToggle() {
-  const current = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const [theme, setTheme] = useState(current);
-  const flip = () => {
-    const t = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = t;
-    try { localStorage.setItem("theme", t); } catch { /* private mode: keep for this visit only */ }
-    setTheme(t);
-  };
-  return <button onClick={flip} title="Switch theme" aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀" : "☾"}</button>;
-}
-
 function UserMenu({ me, onSignOut }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -329,7 +296,7 @@ export default function App() {
     api("/api/ui/me").then(setMe).catch((e) => { setDevLogin(!!e.data?.dev_login); setMe(null); });
   }, []);
   if (me === undefined) return null;
-  if (me === null) return <Login devLogin={devLogin} />;
+  if (me === null) return <Landing devLogin={devLogin} />;
   const signOut = async () => { const r = await api("/auth/logout", { method: "POST" }); location.href = r.redirect; };
   return (
     <>
